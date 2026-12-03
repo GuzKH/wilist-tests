@@ -1,1 +1,0 @@
-{"id":"28","name":"Наушники Sony 🎧","webLink":"https://example.com","createdDate":"2026-12-01T20:59:17.833286714Z","updatedDate":"2026-12-01T20:59:17.833286714Z","state":"wanted"}
