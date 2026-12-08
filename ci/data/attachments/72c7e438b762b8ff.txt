@@ -1,0 +1,1 @@
+{"id":"8","name":"Power bank","webLink":"https://www.coolblue.nl/product/967057/","createdDate":"2026-12-08T14:21:32.783280486Z","updatedDate":"2026-12-08T14:21:32.783280486Z","state":"wanted"}
