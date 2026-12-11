@@ -1,0 +1,1 @@
+{"id":"5","name":"fx-mxjdq85m-[WISH-GET-002] GET wish-items - existing item by id","webLink":"https://example.com/fixture","createdDate":"2026-12-11T19:29:03.325156236Z","updatedDate":"2026-12-11T19:29:03.325156236Z","state":"wanted"}
