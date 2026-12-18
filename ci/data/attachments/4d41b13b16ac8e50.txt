@@ -1,1 +1,0 @@
-{"id":"41","name":"Power bank","webLink":"","createdDate":"2026-12-18T21:20:09.149884168Z","updatedDate":"2026-12-18T21:20:09.155105327Z","state":"wanted"}
