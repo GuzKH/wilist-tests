@@ -110,7 +110,7 @@ curl -i -X POST http://localhost:8080/wish-items \
 - **Priority:** Low
 - **Status:** Open
 - **Test case:** WISH-SEC-001 in [api-cases.md](./api-cases.md) (security draft folder; expected to stay red until fixed)
-- **Environment:** `ppeerr/wilist` built from `main`, binary run locally on macOS, port 8080
+- **Environment:** `ppeerr/wilist` built from `main`, binary run locally on macOS, port 8080. Re-verified on 18.12.2026
 
 **Preconditions**
 - The app is running on `http://localhost:8080`
@@ -119,15 +119,23 @@ curl -i -X POST http://localhost:8080/wish-items \
 ```bash
 curl -i -X POST http://localhost:8080/wish-items \
   -H "Content-Type: text/plain" \
-  -d '{"name": "content type check", "state": "wanted"}'
+  -d '{"name":"sec-001 text/plain","state":"wanted"}'
 ```
 
-**Expected result:** `415 Unsupported Media Type`, since the API works with JSON.
+**Expected result:** `415 Unsupported Media Type`, and the item is not created (WISH-SEC-001).
 
 **Actual result:** `201 Created`. The body is parsed as JSON regardless of the header, and the item is created.
+```
+HTTP/1.1 201 Created
+Content-Type: application/json
+
+{"id":"3","name":"sec-001 text/plain","webLink":"","createdDate":"2026-12-18T21:24:18.464852Z","updatedDate":"2026-12-18T21:24:18.464852Z","state":"wanted"}
+```
 
 **Attachments**
-- WISH-SEC-001 in the Postman collection asserts the expected behaviour (415) and currently fails
+- Live curl repro on 18.12.2026, 21:24 UTC (output above)
+- WISH-SEC-001 asserts the expected behaviour (415) and fails against the current app. It is not yet in the committed collection (`postman/wilist.postman_collection.json`), which still contains the removed WISH-POST-017 asserting 201
+- Newman report / CI run link: to be attached
 
 **Notes**
 - Low impact for the current UI, which always sends JSON. Also a CSRF risk: a `text/plain` POST is a "simple request" that skips the CORS preflight. Listed so the API contract can be agreed with the developer.
