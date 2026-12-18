@@ -1,0 +1,164 @@
+# Bug reports — wilist
+
+**Project:** GuzKH/wilist-tests (app under test: ppeerr/wilist)
+**Last updated:** December 2026
+**Author / QA:** Guzel
+
+Reproducible bug reports with severity and priority, API validation, Playwright-based UI findings, root-cause analysis, regression verification and test-quality observations.
+
+## Summary
+
+| ID | Title | Severity | Priority | Status |
+|---|---|---|---|---|
+| BUG-01 | [UI] Add item form: double-clicking Add item creates a duplicate item | Major | High | Closed |
+| BUG-02 | [API] POST /wish-items accepts any string as `webLink` | Minor | Medium | Open |
+| BUG-03 | [UI] Item list: a link that isn't a URL opens the app's own page | Minor | Medium | Open |
+| BUG-04 | [API] POST /wish-items accepts a JSON body sent as `text/plain` | Minor | Low | Open |
+
+## BUG-01: [UI] Add item form: double-clicking Add item creates a duplicate item
+
+- **Severity:** Major
+- **Priority:** High
+- **Status:** Closed
+- **Test case:** UI-015 in [ui-cases.md](../e2e/specs/ui-cases.md)
+- **Environment:** `ppeerr/wilist` built from `main`, found on 20.09 by the Playwright e2e test (chromium)
+
+**Preconditions**
+- The app is open in the browser
+
+**Steps**
+1. Fill Name, for example `Coffee grinder`. Leave Link empty and State as `wanted` (default).
+2. Double-click Add item.
+3. Look at "Your list".
+
+**Expected result:** one `Coffee grinder` item appears at the top of the list.
+
+**Actual result (before the fix):** two identical `Coffee grinder` items appear. The e2e test failed with "expected 3, received 4" items.
+
+**Attachments**
+- Playwright failure of UI-015: expected 3, received 4
+
+**Notes**
+- **Root cause:** the button was disabled with `disabled={isPending}`, but `isPending` from `useTransition` only became `true` after the server responded. While the request was in flight, the button stayed clickable.
+- **Fix:** `ppeerr/wilist`, branch `fix/duplicate-item-on-double-submit`, merged to `main`.
+- **Verification:** UI-015 fails without the fix and passed 5 runs in a row with it. It now runs on every commit as a regression check.
+
+---
+
+## BUG-02: [API] POST /wish-items accepts any string as `webLink`
+
+- **Severity:** Minor
+- **Priority:** Medium
+- **Status:** Open
+- **Test case:** WISH-POST-002 in [api-cases.md](./api-cases.md)
+- **Environment:** `ppeerr/wilist` built from `main`, binary run locally on macOS, port 8080
+
+**Preconditions**
+- The app is running on `http://localhost:8080`
+
+**Steps**
+```bash
+curl -i -X POST http://localhost:8080/wish-items \
+  -H "Content-Type: application/json" \
+  -d '{"name": "purchased item state", "webLink": "not a link", "state": "purchased"}'
+```
+
+**Expected result:** `400 Bad Request` (or `422`) with an error saying `webLink` must be a valid URL. The item is not created.
+
+**Actual result:** `201 Created`. The item is stored, and `webLink` in the response is `"not a link"`, exactly as sent.
+
+**Attachments**
+- WISH-POST-002 in the Postman collection asserts the current behaviour (201, `webLink` stored unchanged)
+- Allure report: https://guzkh.github.io/wilist-tests/ci/
+
+**Notes**
+- `PUT /wish-items/{id}` accepts any `webLink` in the same way.
+- The UI doesn't validate the field either (BUG-03), so invalid links get in through both the API and the UI.
+
+---
+
+## BUG-03: [UI] Item list: a link that isn't a URL opens the app's own page
+
+- **Severity:** Minor
+- **Priority:** Medium
+- **Status:** Open
+- **Test case:** UI-006 in [ui-cases.md](../e2e/specs/ui-cases.md)
+- **Environment:** `ppeerr/wilist` built from `main`, run locally on macOS, Chrome
+
+**Preconditions**
+- The app is open in the browser at `http://localhost:8080`
+
+**Steps**
+1. Fill Name, for example `Wireless headphones`.
+2. Fill Link with a value that isn't a URL, for example `not-a-url`.
+3. Leave State as `wanted` (default) and click Add item.
+4. In "Your list", click the link of the created `Wireless headphones` item.
+
+**Expected result:** after clicking Add item in step 3, the form shows a validation message under Link (for example, "Enter a valid URL") and the item is not added to the list.
+
+**Actual result:** after step 3, `Wireless headphones` is added without any validation message. In step 4 the link opens a page of the app itself instead of an external site.
+
+**Notes**
+- Probably caused by missing validation on both sides (see BUG-02): a value without a scheme is treated by the browser as a relative path.
+- Invalid links can also get in through the API (BUG-02). For such items, the list shouldn't render the value as a clickable link.
+
+---
+
+## BUG-04: [API] POST /wish-items accepts a JSON body sent as `text/plain`
+
+- **Severity:** Minor
+- **Priority:** Low
+- **Status:** Open
+- **Test case:** WISH-SEC-001 in [api-cases.md](./api-cases.md) (security draft folder; expected to stay red until fixed)
+- **Environment:** `ppeerr/wilist` built from `main`, binary run locally on macOS, port 8080
+
+**Preconditions**
+- The app is running on `http://localhost:8080`
+
+**Steps**
+```bash
+curl -i -X POST http://localhost:8080/wish-items \
+  -H "Content-Type: text/plain" \
+  -d '{"name": "content type check", "state": "wanted"}'
+```
+
+**Expected result:** `415 Unsupported Media Type`, since the API works with JSON.
+
+**Actual result:** `201 Created`. The body is parsed as JSON regardless of the header, and the item is created.
+
+**Attachments**
+- WISH-SEC-001 in the Postman collection asserts the expected behaviour (415) and currently fails
+
+**Notes**
+- Low impact for the current UI, which always sends JSON. Also a CSRF risk: a `text/plain` POST is a "simple request" that skips the CORS preflight. Listed so the API contract can be agreed with the developer.
+
+---
+
+## Open questions about behaviour
+
+Not bugs yet: behaviour that works consistently but should be agreed with the developer. Each one is covered by a test that asserts the current behaviour.
+
+| Behaviour | Test | Question |
+|---|---|---|
+| PUT is a full replace: an omitted `webLink` is wiped to `""`, a missing `state` is rejected with 400 | WISH-PUT-011, WISH-PUT-002 | Is full replace intended, or should there be a partial update (PATCH)? |
+| `"webLink": null` is stored as `""` | WISH-PUT-004 | Fine for the UI, which always sends `""`; is it intended for API clients? |
+| Unknown and read-only fields (`id`, `createdDate`, `updatedDate`) in the request body are ignored, including malformed dates | WISH-POST-010 | Should the API return an error instead of ignoring them? |
+| An XSS payload in `name` is stored as is | WISH-POST-011 | The API doesn't sanitize input; whether the UI renders it safely is not verified yet (planned with security testing) |
+| Any invalid or non-existing `id` (`0`, `-1`, `abc`, a very long number) returns 404 | WISH-GET-ID, WISH-DEL-ID | Should a malformed `id` return 400 instead? |
+| Validation errors: 400 or 422 is not defined | negative cases in regression | Which code is the contract? The tests currently accept both |
+| Leading and trailing spaces in `name`: trimming is unclear. A whitespace-only name is rejected with 400 | UI-008, WISH-POST-010b | Should the name be trimmed before saving? |
+
+---
+
+## Defects in the tests themselves
+
+Found while building the suite; the app was not affected.
+
+| ID | Title | Status |
+|---|---|---|
+| TD-01 | UI-007 failed because its second submit landed while Add item was still disabled | Fixed (27.09) |
+| TD-02 | Item count read as 0 while the list was still showing "Loading…" | Fixed (27.09) |
+
+**TD-01:** UI-007 submits the same name twice on purpose. After the BUG-01 fix, Add item stays disabled while the first request is in flight, so the second click could be dropped (`expected N, got N-1`). Seen on the `cross-platform.yml` macOS job on 24.09 and reproduced locally on 27.09 (5 failures out of 5 with `--repeat-each=5`). Fixed in `wilist-tests` only: the test now waits for the first item to appear before the second submit and finds the duplicates with `filter({ hasText: name })` instead of their position. 25/25 locally, then green in CI (`8c47e6f`).
+
+**TD-02:** the list loads asynchronously and shows "Loading…" until it is ready; during that time `page.locator('li').count()` returns 0 regardless of the real number of items. It became visible as the shared store grew between runs. Fixed for the whole suite: `e2e/tests/fixtures.ts` provides a `page` fixture that opens `/` and waits for "Loading…" to disappear before every test.
