@@ -14,6 +14,9 @@ Reproducible bug reports with severity and priority, API validation, Playwright-
 | BUG-02 | [API] POST /wish-items accepts any string as `webLink` | Minor | Medium | Open |
 | BUG-03 | [UI] Item list: a link that isn't a URL opens the app's own page | Minor | Medium | Open |
 | BUG-04 | [API] POST /wish-items accepts a JSON body sent as `text/plain` | Minor | Low | Open |
+| BUG-05 | [API] POST /wish-items: no length limit on `name`, a 1 MB name is accepted and stored | Major | Medium | Open |
+| BUG-06 | [API] POST /wish-items: no request body size limit, a 10 MB body is accepted with 201 | Major | Medium | Open |
+| BUG-07 | [API] GET /wish-items: response is missing the `X-Content-Type-Options: nosniff` header | Minor | Low | Open |
 
 ## BUG-01: [UI] Add item form: double-clicking Add item creates a duplicate item
 
@@ -142,6 +145,108 @@ Content-Type: application/json
 
 ---
 
+## BUG-05: [API] POST /wish-items: no length limit on `name`, a 1 MB name is accepted and stored
+
+- **Severity:** Major
+- **Priority:** Medium
+- **Status:** Open
+- **Test case:** WISH-SEC-004 in [api-cases.md](./api-cases.md) (security draft folder)
+- **Environment:** `ppeerr/wilist` built from `main`, binary run locally on macOS, port 8080. Found on 18.12.2026 by the AI pipeline (`/qa-pipeline api security`)
+
+**Preconditions**
+- The app is running on `http://localhost:8080`, `GET /health` returns 200
+
+**Steps** (creates an item if the bug is present; delete it afterwards with `DELETE /wish-items/{id}`)
+```bash
+python3 -c 'import json; print(json.dumps({"name": "a"*1048576, "state": "wanted"}))' \
+| curl -s -o /dev/null -w "%{http_code} %{size_download}\n" \
+    -X POST http://localhost:8080/wish-items \
+    -H 'Content-Type: application/json' --data-binary @-
+```
+
+**Expected result:** `400 Bad Request` or `413 Payload Too Large`. The item is not created (WISH-SEC-004).
+
+**Actual result:** `201 Created`. The response is about 1.05 MB and echoes the full 1 048 576-character name. The item is stored; while it exists, every `GET /wish-items` returns over 1 MB.
+
+**Attachments**
+- Local Newman 6.2.2 run, 18.12.2026 23:16 CET, folder "security api tests (draft)": assertion `Status 400 or 413: oversized name is rejected` failed with `expected 201 to be one of [ 400, 413 ]`
+- CI run link: not available, the security folder is not in CI yet
+
+**Notes**
+- Risk: OWASP API4:2023 Unrestricted Resource Consumption. The store is in memory and there is no auth, so anyone can make the list response grow to megabytes.
+- WISH-POST-009 shows that 256-character names are accepted, but no maximum length is defined. The limit needs to be agreed with the developer and then added to the case table.
+- Related to BUG-06 (body size limit), but a different check: a field length limit versus a whole-body size limit.
+
+---
+
+## BUG-06: [API] POST /wish-items: no request body size limit, a 10 MB body is accepted with 201
+
+- **Severity:** Major
+- **Priority:** Medium
+- **Status:** Open
+- **Test case:** WISH-SEC-005 in [api-cases.md](./api-cases.md) (security draft folder)
+- **Environment:** `ppeerr/wilist` built from `main`, binary run locally on macOS, port 8080. Found on 18.12.2026 by the AI pipeline (`/qa-pipeline api security`)
+
+**Preconditions**
+- The app is running on `http://localhost:8080`
+
+**Steps** (creates an item if the bug is present; delete it afterwards)
+```bash
+python3 -c 'import json; print(json.dumps({"name": "sec-005 oversized body", "state": "wanted", "padding": "x"*10485760}))' \
+| curl -i -X POST http://localhost:8080/wish-items \
+    -H 'Content-Type: application/json' --data-binary @-
+```
+
+**Expected result:** `413 Payload Too Large`. The body is rejected because of its size (WISH-SEC-005).
+
+**Actual result:** `201 Created`, 274 B response, the item is created. The unknown `padding` field is dropped (matches the documented behaviour of ignoring unknown fields), but the ~10 MB body itself is accepted.
+
+**Attachments**
+- Local Newman 6.2.2 run, 18.12.2026 23:16 CET: assertion `Status 413: oversized body is rejected` failed with `expected response to have status code 413 but got 201`
+
+**Notes**
+- Risk: the server reads an unbounded body before validating it — a memory / CPU exhaustion path with no auth (OWASP API4:2023).
+- The maximum body size is not defined anywhere and needs to be agreed with the developer. Only 10 MB was tested.
+- In Go such a limit is usually added with `http.MaxBytesReader` (a suggestion, not verified in the app code).
+- Related to BUG-05.
+
+---
+
+## BUG-07: [API] GET /wish-items: response is missing the `X-Content-Type-Options: nosniff` header
+
+- **Severity:** Minor
+- **Priority:** Low
+- **Status:** Open
+- **Test case:** WISH-SEC-008 in [api-cases.md](./api-cases.md) (security draft folder)
+- **Environment:** `ppeerr/wilist` built from `main`, binary run locally on macOS, port 8080. Found on 18.12.2026 by the AI pipeline (`/qa-pipeline api security`)
+
+**Preconditions**
+- The app is running on `http://localhost:8080`
+
+**Steps** (read-only)
+```bash
+curl -s -D - -o /dev/null http://localhost:8080/wish-items
+```
+
+**Expected result:** the response headers include `Content-Type: application/json` and `X-Content-Type-Options: nosniff` (WISH-SEC-008).
+
+**Actual result:** `Content-Type: application/json` is present, `X-Content-Type-Options` is missing.
+```
+HTTP/1.1 200 OK
+Content-Type: application/json
+Date: Fri, 18 Dec 2026 22:18:03 GMT
+Content-Length: 1029
+```
+
+**Attachments**
+- Local Newman 6.2.2 run, 18.12.2026 23:16 CET: assertion `X-Content-Type-Options: nosniff` failed with `expected '' to deeply equal 'nosniff'`
+- Confirmed with curl twice (22:16:36 and 22:18:03 GMT)
+
+**Notes**
+- `Content-Type` is set correctly, so this is a defence-in-depth gap against MIME sniffing, not an exploit.
+- Only `GET /wish-items` was checked. Other endpoints and the UI static files are probably the same (no shared header middleware), not verified. Per the OWASP HTTP Headers Cheat Sheet the header should be set on every response.
+
+---
 ## Open questions about behaviour
 
 Not bugs yet: behaviour that works consistently but should be agreed with the developer. Each one is covered by a test that asserts the current behaviour.
