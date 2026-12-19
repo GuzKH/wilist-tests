@@ -57,12 +57,21 @@ jobs:
 
       # No continue-on-error: a real test failure must fail the job.
       # if: always() on the upload step below is enough to still get results.
+      # --folder: run only the approved folders, in this order, so draft folders
+      # in the collection (e.g. the security draft) never run in CI.
+      # "Teardown — cleanup fixtures" is a top-level request, not a folder: it must
+      # stay in the list and stay last, or the run's fixtures are not cleaned up.
+      # A new folder runs in CI only after it is added here.
       - name: Run Postman tests
         env:
           ALLURE_RESULTS_DIR: allure-results-api
         run: |
           newman run postman/wilist.postman_collection.json \
             -e postman/wilist.postman_environment.json \
+            --folder "smoke" \
+            --folder "regression" \
+            --folder "id validation (data-driven)" \
+            --folder "Teardown — cleanup fixtures" \
             --env-var baseUrl=localhost:${{ env.WILIST_PORT }} \
             --reporters cli,allure \
             --reporter-allure-resultsDir allure-results-api

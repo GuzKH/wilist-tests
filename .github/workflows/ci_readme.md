@@ -17,13 +17,27 @@ Workflow: `.github/workflows/ci.yml`
 
 ## Jobs
 
-- **`api-tests`** — builds and starts wilist, runs the Postman collection via Newman, writes Allure results
+- **`api-tests`** — builds and starts wilist, runs the Postman collection via Newman, writes Allure results (only the listed folders, see "Which Postman folders run" below)
 - **`e2e-ui-tests`** — builds and starts wilist, runs Playwright, writes Allure results
 - **`allure-report`** (needs `api-tests`, `e2e-ui-tests`, runs always) — merges results from both jobs into one combined Allure HTML report, even if one of them failed, and on `main` publishes it to GitHub Pages (see "Report" below)
 
 `api-tests` and `e2e-ui-tests` run in parallel. Each one builds the app itself through the composite action `.github/actions/build-and-start-wilist` (checkout of `ppeerr/wilist` → React UI build → Go build → start in background → wait for `/health`). The exact app commit under test is written to the run's Summary page.
 
 Why not build once and share the binary as an artifact: this repo is public, and artifacts of a public repo can be downloaded by any signed-in GitHub user. The app repo is private, so its binary must not be published. Building per job costs about 40 s and the jobs run in parallel, so total run time barely changes.
+
+## Which Postman folders run
+
+`api-tests` does not run the whole collection. Newman gets an explicit list of `--folder` flags in the "Run Postman tests" step of `ci.yml`, and runs them in this order:
+
+1. `smoke`
+2. `regression`
+3. `id validation (data-driven)`
+4. `Teardown — cleanup fixtures` — a top-level request, not a folder; it must stay in the list and stay last, or the run's fixtures are not cleaned up
+
+Anything else in the collection, such as draft folders (e.g. the security draft), does not run in CI.
+
+- **A new folder runs in CI only after it is added to this list** — add a `--folder "<exact folder name>"` line before the Teardown line in `ci.yml`, and update the list above
+- Names must match the collection exactly (case, spaces, the `—` dash). If a folder is renamed in Postman, update `ci.yml` in the same change
 
 ## Branch protection
 
