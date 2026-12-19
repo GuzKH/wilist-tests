@@ -1,72 +1,91 @@
 # wilist-tests
 
-Test suite for wilist, a wishlist application (Go API + React UI). The app repository is private; CI checks it out with a personal access token stored as a repo secret.
+QA setup for **wilist**, a small wishlist web app (Go API + React UI): API and UI test suites, CI with published Allure reports, and a human-in-the-loop AI agent pipeline that designs test cases, generates tests, runs them, and triages failures.
+
+The app lives in a separate private repository; this repo contains only tests, CI, and test documentation.
+
+**Test reports:** https://guzkh.github.io/wilist-tests/
+
+## At a glance
+
+| Area | What's here |
+|---|---|
+| API tests | Postman + Newman: smoke (16), regression (18), data-driven id validation; self-contained fixtures with automatic cleanup |
+| Security | Draft suite of 12 checks based on the OWASP API Security Top 10 (2023) |
+| UI tests | Playwright + TypeScript: 18 of 20 UI cases automated, `@smoke` / `@regression` tags |
+| CI | GitHub Actions: parallel API and UI jobs as required PR checks, nightly run, combined Allure report on GitHub Pages |
+| Cross-platform | Manual workflow: Ubuntu, macOS, Windows × Chromium, WebKit, Firefox |
+| Docs | Case tables (source of truth), bug reports, architecture, CI and AI agents guides |
+| AI pipeline | 7 Claude Code subagents + 2 orchestrators, with a human checkpoint after every stage |
 
 ## Structure
 
-- `postman/` — API tests: Postman collection and environment, see [FIXTURES.md](./postman/FIXTURES.md)
-- `e2e/` — UI tests: Playwright
-- `docker-compose.yml` — runs the app and the e2e suite together in containers, see [DOCKER.md](./DOCKER.md)
-- `.github/workflows/ci.yml` — per-commit CI, see [ci_readme.md](./.github/workflows/ci_readme.md)
-- `.github/workflows/cross-platform.yml` — manual OS/browser matrix run, also covered in [ci_readme.md](./.github/workflows/ci_readme.md)
+- `postman/` — API tests: collection and environment; fixtures explained in [postman/FIXTURES.md](./postman/FIXTURES.md)
+- `e2e/` — UI tests: Playwright + TypeScript
+  - `e2e/specs/ui-cases.md` — UI case table
+- `docs/` — test documentation:
+  - [api-cases.md](./docs/api-cases.md) — API case table and known API behaviour
+  - [bug-reports.md](./docs/bug-reports.md) — bug reports, open questions, test defects
+  - [architecture.md](./docs/architecture.md) — how the app, tests and CI fit together
+  - [ai-agents-guide.md](./docs/ai-agents-guide.md) — the AI agent pipeline
+- `.claude/` — AI agents (`agents/`) and orchestrator commands (`commands/`); rules in [CLAUDE.md](./CLAUDE.md)
+- `.mcp.json` — Playwright test server used by the Playwright agents
+- `docker-compose.yml` — app + e2e suite in containers, see [DOCKER.md](./DOCKER.md)
+- `.github/workflows/ci.yml` — per-commit CI; `cross-platform.yml` — manual OS/browser matrix; both explained in [ci_readme.md](./.github/workflows/ci_readme.md)
 
 ## Prerequisites
 
-This repository contains tests only. The `wilist` application lives in a separate
-repository and must be started separately before any test run (unless you use
-Docker Compose — see [DOCKER.md](./DOCKER.md)).
+The `wilist` app must be running before any test run (unless you use Docker Compose). Locally it runs on `http://localhost:8080`; CI starts it on `:8081`.
 
-## Running API tests (Postman)
+## Running API tests
 
-1. Import `postman/wilist.postman_collection.json` and
-   `postman/wilist.postman_environment.json` into Postman
-2. Select the `wilist local` environment
-3. Run the collection via Collection Runner
+In Postman: import `postman/wilist.postman_collection.json` and `postman/wilist.postman_environment.json`, select the `wilist local` environment and run the collection.
 
-Both the `smoke` and `regression` folders create and clean up their own test
-data independently — see [postman/FIXTURES.md](./postman/FIXTURES.md) for
-how that works.
+With Newman (same folders as CI):
 
-## Running UI tests (Playwright)
+    npx newman run postman/wilist.postman_collection.json \
+      -e postman/wilist.postman_environment.json \
+      --env-var baseUrl=http://localhost:8080 \
+      --folder "smoke" --folder "regression" \
+      --folder "id validation (data-driven)" \
+      --folder "Teardown — cleanup fixtures"
+
+The `security api tests (draft)` folder is not part of CI: most of its checks fail on purpose and are documented as bugs.
+
+## Running UI tests
 
     cd e2e
     npm install
-    npx playwright test
+    BASE_URL=http://localhost:8080 npx playwright test --project=chromium
 
-All specs import `test`/`expect` from `./fixtures`, not `@playwright/test`
-directly — a custom fixture waits for the initial item list to finish
-loading before each test body runs, since the list loads asynchronously.
+All specs import `test` / `expect` from `./fixtures`: a shared fixture waits for the item list to finish loading before each test.
 
-## Docker
+## AI agent pipeline
 
-See [DOCKER.md](./DOCKER.md) for running the app and tests together in containers.
+Agents run in Claude Code opened on this repo. Two commands:
 
-## CI
+- `/qa-pipeline <scope>` — daily run: runs tests, triages each failure (product bug/test defect/infrastructure / known), drafts bug reports, and sends approved UI test defects to the healer
+- `/qa-feature <feature or case IDs>` — full cycle: designs test cases from a feature description, generates UI (Playwright) and API (Postman) tests, runs them, triages and heals
 
-See [.github/workflows/ci_readme.md](./.github/workflows/ci_readme.md) for how the per-commit workflow and the manual cross-platform matrix work.
+Every stage stops for human review. Expected results come only from the case tables in `docs/` and `e2e/specs/`, never from the current app behaviour, and agents never commit.
 
-## Test reports
+First results: 3 new security bugs found in one run (BUG-05..07), and two tests generated end-to-end and reviewed (UI-012, WISH-DEL-006), green in CI.
 
-All reports: **https://guzkh.github.io/wilist-tests/**
+Details: [docs/ai-agents-guide.md](./docs/ai-agents-guide.md).
 
-**Main CI report** (API + UI, published from `main` after every run):
-https://guzkh.github.io/wilist-tests/ci/
+## CI and reports
 
-What you'll find there:
-- results of both suites in one place — Postman (API) and Playwright (UI, chromium)
-- **Trend** — results of previous runs, so you can see when a test started failing
-- **Environment** — which app commit and test commit were tested, and what triggered the run
-- **Executors** — link back to the CI run with full logs
-- **Categories** — failures grouped by cause: infrastructure, timeouts, product defects, test defects
+Main CI report (API + UI, published from `main` after every run): https://guzkh.github.io/wilist-tests/ci/
+- results of both suites in one place
+- **Trend** — previous runs, to see when a test started failing
+- **Environment** — app commit, test commit and trigger
+- **Executors** — link back to the CI run
+- **Categories** — failures grouped by cause
 
-**Cross-platform reports** (UI tests, one report per OS + browser, published after manual runs on `main`):
-https://guzkh.github.io/wilist-tests/cross-platform/
+Cross-platform reports (one per OS + browser, after manual runs): https://guzkh.github.io/wilist-tests/cross-platform/
 
-Covers ubuntu, macOS and Windows in chromium, plus webkit and firefox on ubuntu.
-
-Reports from pull requests and from other branches are not published — they are available as workflow artifacts (`allure-report` / `allure-reports-cross-platform`).
+`main` is protected: changes go in only through pull requests, and both `api-tests` and `e2e-ui-tests` must pass. Reports from pull requests are available as workflow artifacts.
 
 ## Test documentation
 
-The full case table, expected results and known API behaviour are kept in the
-project's Obsidian vault: `Pet project - ppeerr wilist/Postman/postman api cases table.md`
+The documents in `docs/` and `e2e/specs/ui-cases.md` are copies; the master versions are kept in the author's Obsidian vault and copied here after each change.
