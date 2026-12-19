@@ -27,6 +27,7 @@ curl http://localhost:8080/health          # must answer
 
 | Agent | File | Role | Changes files? |
 |---|---|---|---|
+| case-designer | `.claude/agents/case-designer.md` | Turns a feature description into draft API / UI cases, finds conflicts with existing cases, lists open questions | No |
 | test-runner | `.claude/agents/test-runner.md` | Checks the app is up, runs Playwright (UI) or Newman (API), returns a failure package | No |
 | bug-reporter | `.claude/agents/bug-reporter.md` | Compares each failure with the sources of truth, gives a verdict, drafts bug reports | No |
 | playwright-test-healer | `.claude/agents/playwright-test-healer.md` | Debugs a failing UI test in a real browser and proposes a fix | Only an approved diff |
@@ -97,7 +98,7 @@ Stage 4  playwright-test-healer — proposes a diff, chromium only
 - [x] `/qa-pipeline` v1: run → triage → ⛔
 - [x] Playwright agents (planner / generator / healer) available from the repo root
 - [x] `/qa-pipeline` v1.1: healer connected to UI TEST DEFECT ⛔
-- [ ] case-designer: requirement → draft test cases ⛔
+- [x] case-designer: requirement → draft test cases, conflicts, open questions (standalone, not in the pipeline yet)
 - [ ] planner + generator in the pipeline: approved cases → Playwright specs ⛔
 - [ ] API generator: approved cases → Postman requests ⛔
 - [ ] `/qa-pipeline` v2: full cycle from requirement to bug report
