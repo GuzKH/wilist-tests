@@ -1,29 +1,25 @@
 # AI agents guide — wilist-tests
 
-How the AI agent pipeline in this repo works: which agents exist, what each one does, and how to run them. Agents run in Claude Code, started from the repo root.
+How the AI agent pipeline in this repo works: which agents exist, what each one does, and how to run them. Agents run in Claude Code (terminal `claude` or the Claude desktop app → Code tab), opened on the repo root.
 
-**Status:** pipeline v1 (run → triage). Updated as new agents are added.
+**Status:** pipeline v1.1 (run → triage → heal). Updated as new agents are added.
 
 ## Quick start
 
 ```bash
-# 1. Start the app (separate terminal tab)
+# 1. Start the app (terminal)
 cd ~/projects/wilist && ./wilist
 curl http://localhost:8080/health          # must answer
-
-# 2. Start Claude Code in the test repo
-cd ~/projects/wilist-tests
-claude
-
-# 3. Run the pipeline
-/qa-pipeline ui smoke
 ```
+
+2. Open Claude Code on `~/projects/wilist-tests` (terminal: `claude`; desktop app: Code tab → new session → this folder). Wait ~10 seconds for the `playwright-test` MCP server to connect.
+3. Run the pipeline: `/qa-pipeline ui smoke`
 
 ## Commands
 
 | Command | What it does | Example |
 |---|---|---|
-| `/qa-pipeline <scope>` | Orchestrator: runs tests, triages failures, stops for your decision | `/qa-pipeline ui smoke` |
+| `/qa-pipeline <scope>` | Orchestrator: runs tests, triages failures, sends approved UI test defects to the healer, stops for your decision at every step | `/qa-pipeline ui smoke` |
 
 **Scopes:** `ui smoke`, `ui regression`, `ui UI-015`, `api smoke`, `api regression`, `api id validation`, `all smoke`, `all`. The security draft folder runs only when asked explicitly (`api security`).
 
@@ -31,12 +27,19 @@ claude
 
 | Agent | File | Role | Changes files? |
 |---|---|---|---|
+| case-designer | `.claude/agents/case-designer.md` | Turns a feature description into draft API / UI cases, finds conflicts with existing cases, lists open questions | No |
 | test-runner | `.claude/agents/test-runner.md` | Checks the app is up, runs Playwright (UI) or Newman (API), returns a failure package | No |
 | bug-reporter | `.claude/agents/bug-reporter.md` | Compares each failure with the sources of truth, gives a verdict, drafts bug reports | No |
+| playwright-test-healer | `.claude/agents/playwright-test-healer.md` | Debugs a failing UI test in a real browser and proposes a fix | Only an approved diff |
+| playwright-test-planner | `.claude/agents/playwright-test-planner.md` | Explores the app in a browser and drafts a UI test plan | Writes a plan file (not used in the pipeline yet) |
+| playwright-test-generator | `.claude/agents/playwright-test-generator.md` | Turns plan items into Playwright spec files | Writes specs (not used in the pipeline yet) |
+
+The three Playwright agents come from Playwright (`npx playwright init-agents`) and use the `playwright-test` MCP server configured in `.mcp.json`. It runs from `e2e/` with `e2e/playwright.config.ts` and points the tests at `http://localhost:8080`.
 
 Agents can also be called directly, without the orchestrator:
 - `Use the test-runner agent: run api smoke.`
 - `Use the bug-reporter agent. <paste a failing test output>`
+- `Use the playwright-test-healer agent to run UI-001 only. Do not edit any files.`
 
 ## How the orchestrator works
 
@@ -44,13 +47,17 @@ Agents can also be called directly, without the orchestrator:
 /qa-pipeline <scope>
    ↓
 Stage 1  test-runner
-   ├─ app not running → stop (INFRASTRUCTURE)
-   ├─ all green       → stop ("no failures")
-   └─ failures        ↓
+   ├─ app not running   → stop (INFRASTRUCTURE)
+   ├─ no tests in scope → stop (says what is missing)
+   ├─ all green         → stop ("no failures")
+   └─ failures          ↓
 Stage 2  bug-reporter — one verdict per failure
    ↓
 Stage 3  summary table + draft bug reports
    ⛔ stop — Guzel decides
+   ↓ (only for UI TEST DEFECTs Guzel approves)
+Stage 4  playwright-test-healer — proposes a diff, chromium only
+   ⛔ stop — Guzel approves each diff → applied → test re-run
 ```
 
 **Verdicts:**
@@ -58,14 +65,15 @@ Stage 3  summary table + draft bug reports
 | Verdict | Meaning | Next action |
 |---|---|---|
 | PRODUCT BUG | The app contradicts the sources of truth | Approve the draft → add to Obsidian → copy to `docs/bug-reports.md` |
-| TEST DEFECT | The test is wrong or flaky | Fix the test (healer agent — planned) |
-| INFRASTRUCTURE | App down, network, CI, dependencies | Fix the environment, re-run |
+| TEST DEFECT | The test is wrong or flaky | UI: approve → healer proposes a fix. API: fix in Postman by hand |
+| INFRASTRUCTURE | App down, browser won't start, network, CI | Fix the environment, re-run |
 | KNOWN | Already in `docs/bug-reports.md` | No action |
 
 ## Rules every agent follows
 
 - Expected behaviour comes only from the sources of truth (`docs/api-cases.md`, `e2e/specs/ui-cases.md`), never from the test code or the current app.
-- No agent edits files, commits or pushes. Drafts go into the chat; Guzel decides.
+- If the app contradicts the case table, the healer must not change the test to match the app — that is a possible product bug.
+- No change is applied, committed or pushed without Guzel's approval. Drafts and diffs go into the chat first.
 - `docs/` is a copy: the master is in Obsidian. Changes go to Obsidian first, then get copied to the repo.
 - Full rules: `CLAUDE.md`.
 
@@ -73,17 +81,24 @@ Stage 3  summary table + draft bug reports
 
 | Where | What you approve |
 |---|---|
-| After triage | Which bug reports to keep, which tests to fix |
+| After triage (Stage 3) | Which bug reports to keep, which UI tests to send to the healer |
+| After healing (Stage 4) | Each proposed diff before it is applied |
 | Planned: after case design | New test cases before they go into the case tables |
 | Planned: after test generation | Generated test code before it is committed |
-| Planned: after healing | Each test fix |
+
+## Known limitations
+
+- Firefox does not start in the local Playwright install (`Could not find profile folder`). The pipeline runs UI tests on chromium only.
+- The security draft folder is not in the repo collection yet; to run it, export the latest collection from Postman and point the pipeline at that file.
 
 ## Roadmap
 
 - [x] bug-reporter
 - [x] test-runner
 - [x] `/qa-pipeline` v1: run → triage → ⛔
-- [ ] Playwright agents (planner / generator / healer) visible from the repo root; healer connected to TEST DEFECT
-- [ ] case-designer: requirement → draft test cases ⛔
+- [x] Playwright agents (planner / generator / healer) available from the repo root
+- [x] `/qa-pipeline` v1.1: healer connected to UI TEST DEFECT ⛔
+- [x] case-designer: requirement → draft test cases, conflicts, open questions (standalone, not in the pipeline yet)
+- [ ] planner + generator in the pipeline: approved cases → Playwright specs ⛔
 - [ ] API generator: approved cases → Postman requests ⛔
 - [ ] `/qa-pipeline` v2: full cycle from requirement to bug report
