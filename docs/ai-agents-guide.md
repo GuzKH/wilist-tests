@@ -46,11 +46,12 @@ First real run: `/qa-feature UI-012` (19.12.2026) — the generator wrote `ui-01
 | Agent | File | Role | Changes files? |
 |---|---|---|---|
 | case-designer | `.claude/agents/case-designer.md` | Turns a feature description into draft API / UI cases, finds conflicts with existing cases, lists open questions | No |
+| playwright-test-planner | `.claude/agents/playwright-test-planner.md` | Explores a new screen in the running app before case design (`/qa-feature` Stage 0, optional) | Writes notes to `e2e/specs/drafts/` |
+| playwright-test-generator | `.claude/agents/playwright-test-generator.md` | Turns an approved UI case into a Playwright spec | Writes `e2e/tests/ui-0xx.spec.ts` (reviewed at ⛔) |
+| api-generator | `.claude/agents/api-generator.md` | Turns approved API cases into a draft Postman collection to import | Writes `postman/drafts/*.postman_collection.json` (reviewed at ⛔) |
 | test-runner | `.claude/agents/test-runner.md` | Checks the app is up, runs Playwright (UI) or Newman (API), returns a failure package | No |
 | bug-reporter | `.claude/agents/bug-reporter.md` | Compares each failure with the sources of truth, gives a verdict, drafts bug reports | No |
 | playwright-test-healer | `.claude/agents/playwright-test-healer.md` | Debugs a failing UI test in a real browser and proposes a fix | Only an approved diff |
-| playwright-test-planner | `.claude/agents/playwright-test-planner.md` | Explores the app in a browser and drafts a UI test plan | Writes a plan file (not used in the pipeline yet) |
-| playwright-test-generator | `.claude/agents/playwright-test-generator.md` | Turns plan items into Playwright spec files | Writes specs (not used in the pipeline yet) |
 
 The three Playwright agents come from Playwright (`npx playwright init-agents`) and use the `playwright-test` MCP server configured in `.mcp.json`. It runs from `e2e/` with `e2e/playwright.config.ts` and points the tests at `http://localhost:8080`.
 
@@ -118,5 +119,4 @@ Stage 4  playwright-test-healer — proposes a diff, chromium only
 - [x] `/qa-pipeline` v1.1: healer connected to UI TEST DEFECT ⛔
 - [x] case-designer: requirement → draft test cases, conflicts, open questions
 - [x] `/qa-feature` v2: feature → cases ⛔ → generated UI tests ⛔ → run → triage → heal ⛔
-- [ ] API generator: approved cases → Postman requests ⛔
-- [ ] Planner in the pipeline: explore a new screen before case design
+- [x] `/qa-feature` v2.1: optional exploration with the planner (Stage 0) + api-generator for API cases (draft Postman collection)
