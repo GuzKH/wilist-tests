@@ -2,7 +2,7 @@
 
 How the AI agent pipeline in this repo works: which agents exist, what each one does, and how to run them. Agents run in Claude Code (terminal `claude` or the Claude desktop app → Code tab), opened on the repo root.
 
-**Status:** pipeline v1.1 (run → triage → heal). Updated as new agents are added.
+**Status:** `/qa-pipeline` v1.1 (run → triage → heal) and `/qa-feature` v2 (feature → cases → tests → run → triage → heal). Updated as new agents are added.
 
 ## Quick start
 
@@ -19,9 +19,27 @@ curl http://localhost:8080/health          # must answer
 
 | Command | What it does | Example |
 |---|---|---|
-| `/qa-pipeline <scope>` | Orchestrator: runs tests, triages failures, sends approved UI test defects to the healer, stops for your decision at every step | `/qa-pipeline ui smoke` |
+| `/qa-pipeline <scope>` | Daily run: runs tests, triages failures, sends approved UI test defects to the healer, stops for your decision at every step | `/qa-pipeline ui smoke` |
+| `/qa-feature <feature or case IDs>` | Full cycle: designs cases from a feature description, generates UI tests, runs, triages, heals — with a checkpoint after every stage. With existing `todo` case IDs it skips case design | `/qa-feature UI-012` |
 
-**Scopes:** `ui smoke`, `ui regression`, `ui UI-015`, `api smoke`, `api regression`, `api id validation`, `all smoke`, `all`. The security draft folder runs only when asked explicitly (`api security`).
+**Scopes for `/qa-pipeline`:** `ui smoke`, `ui regression`, `ui UI-015`, `api smoke`, `api regression`, `api id validation`, `all smoke`, `all`. The security draft folder runs only when asked explicitly (`api security`).
+
+##### `/qa-feature` stages
+
+```
+feature description            existing case IDs (status todo)
+   ↓                               │
+Stage 1  case-designer             │
+Stage 2  ⛔ Guzel accepts cases,   │
+         updates Obsidian → repo   │
+   ↓ ←─────────────────────────────┘
+Stage 3  playwright-test-generator → tests/ui-0xx.spec.ts
+Stage 4  ⛔ Guzel reviews the code
+Stage 5  test-runner → bug-reporter → ⛔ → healer → ⛔ per diff
+Stage 6  wrap-up: what to commit, which case statuses to update
+```
+
+First real run: `/qa-feature UI-012` (19.12.2026) — the generator wrote `ui-012.spec.ts`, review replaced single counter reads with `expect.poll` (retrying), the test passed on the first run.
 
 ## Agents
 
@@ -98,7 +116,7 @@ Stage 4  playwright-test-healer — proposes a diff, chromium only
 - [x] `/qa-pipeline` v1: run → triage → ⛔
 - [x] Playwright agents (planner / generator / healer) available from the repo root
 - [x] `/qa-pipeline` v1.1: healer connected to UI TEST DEFECT ⛔
-- [x] case-designer: requirement → draft test cases, conflicts, open questions (standalone, not in the pipeline yet)
-- [ ] planner + generator in the pipeline: approved cases → Playwright specs ⛔
+- [x] case-designer: requirement → draft test cases, conflicts, open questions
+- [x] `/qa-feature` v2: feature → cases ⛔ → generated UI tests ⛔ → run → triage → heal ⛔
 - [ ] API generator: approved cases → Postman requests ⛔
-- [ ] `/qa-pipeline` v2: full cycle from requirement to bug report
+- [ ] Planner in the pipeline: explore a new screen before case design
