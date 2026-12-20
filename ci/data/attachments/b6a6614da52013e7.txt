@@ -1,0 +1,2 @@
+level: log, messages: Teardown: удаляю 38 объект(ов) прогона mxvmw3zt
+level: log, messages: Teardown: удаление завершено
