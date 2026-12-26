@@ -1,1 +1,0 @@
-{"id":"10","name":"purchased item state","webLink":"не ссылка","createdDate":"2026-12-25T10:26:28.614142575Z","updatedDate":"2026-12-25T10:26:28.614142575Z","state":"purchased"}
