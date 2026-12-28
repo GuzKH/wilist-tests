@@ -1,2 +1,0 @@
-level: log, messages: Teardown: удаляю 38 объект(ов) прогона my5oxig1
-level: log, messages: Teardown: удаление завершено

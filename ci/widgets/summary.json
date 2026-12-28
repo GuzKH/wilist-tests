@@ -1,1 +1,1 @@
-{"reportName":"wilist-tests Allure report","testRuns":[],"statistic":{"failed":0,"broken":0,"skipped":0,"passed":58,"unknown":0,"total":58},"time":{"start":1798366414747,"stop":1798366461131,"duration":46384,"minDuration":16,"maxDuration":2454,"sumDuration":29265}}
+{"reportName":"wilist-tests Allure report","testRuns":[],"statistic":{"failed":0,"broken":0,"skipped":0,"passed":58,"unknown":0,"total":58},"time":{"start":1798457041401,"stop":1798457074149,"duration":32748,"minDuration":18,"maxDuration":2400,"sumDuration":25436}}
