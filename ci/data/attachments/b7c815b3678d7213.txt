@@ -1,0 +1,2 @@
+level: log, messages: Teardown: удаляю 38 объект(ов) прогона mye9qu43
+level: log, messages: Teardown: удаление завершено

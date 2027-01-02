@@ -1,1 +1,0 @@
-{"id":"5","name":"fx-mycvsbin-[WISH-GET-002] GET wish-items - existing item by id","webLink":"https://example.com/fixture","createdDate":"2027-01-01T10:59:53.222677787Z","updatedDate":"2027-01-01T10:59:53.222677787Z","state":"wanted"}
